@@ -269,6 +269,27 @@ public class Stream extends AbstractStream implements HeaderEmitter {
      *                             SSLHostConfig
      */
     void checkSni() throws ConnectionException {
+        if (coyoteRequest.serverName().isNull()) {
+            String host = coyoteRequest.getMimeHeaders().getHeader("host");
+            if (host == null) {
+                throw new ConnectionException(sm.getString("stream.header.required",
+                        getConnectionId(), getIdentifier(), ":authority"),
+                        Http2Error.PROTOCOL_ERROR);
+            }
+            int i = host.lastIndexOf(':');
+            if (i > -1 && host.indexOf(']', i) == -1) {
+                try {
+                    coyoteRequest.setServerPort(Integer.parseInt(host.substring(i + 1)));
+                } catch (NumberFormatException nfe) {
+                    throw new ConnectionException(sm.getString("stream.header.required",
+                            getConnectionId(), getIdentifier(), ":authority"),
+                            Http2Error.PROTOCOL_ERROR);
+                }
+                coyoteRequest.serverName().setString(host.substring(0, i));
+            } else {
+                coyoteRequest.serverName().setString(host);
+            }
+        }
         String serverName = coyoteRequest.serverName().getString();
         if (!handler.checkSni(serverName)) {
             throw new ConnectionException(sm.getString("stream.host.sni", getConnectionId(),

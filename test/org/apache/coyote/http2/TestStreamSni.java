@@ -171,12 +171,58 @@ public class TestStreamSni {
     }
 
 
+    /**
+     * Every request must provide an authority, either an :authority pseudo
+     * header or a host header.
+     */
+    @Test
+    public void testNoSniAndNoAuthorityIsRejected() throws Exception {
+        assertRejected(startRequest(createHandler(null, true, true), null));
+        assertRejected(startRequest(createHandler(null, false, true), null));
+    }
+
+
     @Test
     public void testNoSniAndHostHeaderOnlyIsAllowed() throws Exception {
         // Both use the default configuration
         Stream stream = startRequest(createHandler(null, true, true), null);
-        stream.emitHeader("host", "localhost", false);
+        stream.emitHeader("host", "example.org", false);
         stream.checkSni();
+        Assert.assertEquals("example.org", stream.getCoyoteRequest().serverName().toString());
+    }
+
+
+    @Test
+    public void testNoSniAndHostHeaderIsNotTheDefaultConfigIsRejected() throws Exception {
+        Stream stream = startRequest(createHandler(null, true, true), null);
+        stream.emitHeader("host", "localhost", false);
+        assertRejected(stream);
+    }
+
+
+    @Test
+    public void testHostHeaderDoesNotMatchSniIsRejected() throws Exception {
+        Stream stream = startRequest(createHandler("localhost", true, true), null);
+        stream.emitHeader("host", "foobar:8443", false);
+        assertRejected(stream);
+    }
+
+
+    @Test
+    public void testHostHeaderMatchesSniIsAllowed() throws Exception {
+        Stream stream = startRequest(createHandler("localhost", true, true), null);
+        stream.emitHeader("host", "localhost:8443", false);
+        stream.checkSni();
+        Assert.assertEquals("localhost", stream.getCoyoteRequest().serverName().toString());
+        Assert.assertEquals(8443, stream.getCoyoteRequest().getServerPort());
+    }
+
+
+    @Test
+    public void testInvalidHostHeaderPortIsRejected() throws Exception {
+        Stream stream = startRequest(createHandler(null, true, true), null);
+        stream.emitHeader("host", "example.org:port", false);
+        assertRejected(stream);
     }
 
 
